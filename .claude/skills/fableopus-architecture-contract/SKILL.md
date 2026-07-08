@@ -13,8 +13,8 @@ description: >
 
 # fableopus Architecture Contract
 
-**STATUS: PRE-IMPLEMENTATION CHARTER (2026-07-07). Zero code exists.**
-The repository working tree is empty [VERIFIED 2026-07-07: `ls /home/user/fableopus1` shows no files; no `src/`, no `pyproject.toml`]. Every decision below is an *initial charter decision*, not incident-derived. Nothing here has survived contact with real code — treat each decision as the default you follow **and** as a hypothesis you may overturn via the ADR protocol (§5).
+**STATUS: PRE-IMPLEMENTATION CHARTER (2026-07-07). Zero application code exists.**
+The working tree contains only `.claude/` (this skill library), `.git/`, and transient tool caches — no `src/`, no `pyproject.toml` [VERIFIED 2026-07-08: `ls -A .`]. Every decision below is an *initial charter decision*, not incident-derived. Nothing here has survived contact with real code — treat each decision as the default you follow **and** as a hypothesis you may overturn via the ADR protocol (§5).
 
 Read this before writing the first module. When code and this contract disagree, one of them is wrong — file an ADR, do not silently drift.
 
@@ -72,7 +72,7 @@ Each decision is a charter rule (2026-07-07), not incident-derived. Status legen
 
 ### D5 — Every run persists a transcript with usage data, append-only JSONL
 
-- **Decision.** No run — interactive, scripted, or eval — completes without writing `runs/<run_id>/transcript.jsonl` containing, per API call: request params (minus secrets), full response content, `usage` (all four token fields), `stop_reason`, `_request_id`, wall-clock timing.
+- **Decision.** No run — interactive, scripted, or eval — completes without writing `runs/<run_id>/transcript.jsonl`: **one line per API round-trip**, capturing request params (minus secrets), full raw response content, `usage` (all four token fields), `stop_reason`, `_request_id`, and wall-clock timing. This contract pins WHAT is captured; the exact line schema (field names and shapes) is single-homed in `fableopus-run-and-operate` §2, which carries exactly this field set — amend both files in the same change set if either moves.
 - **Why.** Transcripts are the raw material for debugging, cost accounting, and evals; retrofitting capture after incidents means the incident you need data for has none [GENERAL]. Total prompt cost is only computable as `input_tokens + cache_creation_input_tokens + cache_read_input_tokens` [API-DOC 2026-06-24], so all fields must be stored.
 - **Revisit when...** transcript volume or PII handling forces rotation/redaction policy — ADR, coordinated with `fableopus-run-and-operate`.
 
@@ -104,7 +104,7 @@ No code exists yet, so every check below is a **candidate check** — commands a
 | INV-3 | No model IDs outside settings defaults | `grep -rn "claude-" src/ \| grep -v "settings.py"` → must print nothing |
 | INV-4 | Every run writes a transcript with all four usage token fields | pytest asserting `cache_read_input_tokens` et al. present in each transcript line (home: `fableopus-validation-and-qa`) |
 | INV-5 | Transcripts are append-only | no code path opens `transcript.jsonl` in `"w"` mode after creation; `grep -rn '"w"' src/fableopus/transcripts.py` reviewed manually |
-| INV-6 | Streaming for large outputs | wrapper switches to `client.messages.stream(...)` when `max_tokens > 16000` [API-DOC]; unit test both branches |
+| INV-6 | Streaming for large outputs — **single home for the wrapper's behavior**: the wrapper **auto-switches** to `client.messages.stream(...)` whenever `max_tokens > 16000` (the SDK's practical non-streaming guard [API-DOC]), even when `settings.streaming` is False; it logs the override and never rejects the request (charter 2026-07-07; `fableopus-config-and-flags` §3 cross-references this row) | unit test both branches: ≤16000 honors `settings.streaming`; >16000 streams regardless |
 | INV-7 | Token counting only via `client.messages.count_tokens(...)`, never tiktoken (undercounts Claude 15–20%+) [API-DOC] | `grep -rn "tiktoken" src/ pyproject.toml` → must print nothing |
 | INV-8 | Errors handled as typed SDK exceptions, most-specific-first; every failure log includes `_request_id` [API-DOC] | code review + a wrapper test forcing `anthropic.RateLimitError` |
 
@@ -115,7 +115,7 @@ Breaking an invariant is a **behavior-class change** — see `fableopus-change-c
 State these plainly; do not let future docs launder them into "established design".
 
 1. **The wrapper-owns-everything bet (D2).** Riskiest assumption: retries + streaming + cache breakpoints + usage capture can share one module without the abstraction leaking into the loop. Streaming in particular may force the loop to see partial events. No evidence either way yet.
-2. **Transcript schema designed before any real run (D5).** The JSONL field set is a guess; the eval harness (built last) may need fields we didn't capture. Mitigation: store full raw response content, not a projection.
+2. **Transcript schema designed before any real run (D5).** The JSONL field set is a guess; the eval harness (built last) may need fields we didn't capture. Mitigation: store full raw response content, not a projection — the `content` field of the `fableopus-run-and-operate` §2 schema.
 3. **Global settings vs per-run config (D1).** Eval sweeps almost certainly need per-run overrides; the charter has no answer beyond "add RunConfig later", which is hand-waving until designed.
 4. **Manual loop maintenance cost (D3).** `pause_turn` resumption, `model_context_window_exceeded`, and `refusal` stop reasons [API-DOC] each add loop branches; the "explicit is better" bet may not survive all of them.
 5. **Cache economics unmeasured.** Charter assumes prompt caching pays off (reads ≈0.1×, writes ≈1.25× for 5 m TTL, min cacheable prefix 4096 tokens on Opus 4.8 [API-DOC]) — but breakpoint placement is workload-dependent and we have zero workloads. Verify via `response.usage.cache_read_input_tokens` once real traffic exists.
@@ -159,7 +159,7 @@ Small choices (variable names, private helpers, test structure) never need an AD
 
 ## Provenance and maintenance
 
-- Charter authored 2026-07-07 against an empty repository [VERIFIED 2026-07-07: `ls /home/user/fableopus1` → no files; no `src/`, no `pyproject.toml`]. No project history exists; nothing in this file is incident-derived.
+- Charter authored 2026-07-07 against a repository with no application code (zero commits at discovery; working tree held only the in-authoring `.claude/` skill tree and `.git/`). Re-checked 2026-07-08: still no `src/`, no `pyproject.toml`; the only commit is the skill-library checkpoint `dc7a6ce` [VERIFIED 2026-07-08: `ls -A .` and `git log --oneline --all`]. No project history exists; nothing in this file is incident-derived.
 - pydantic-settings pattern (D1) executed in this container on 2026-07-07: `BaseSettings` with `env_prefix="FABLEOPUS_"`, `.env` support, `SecretStr` masking, and int coercion from env all worked under `uv run --with pydantic-settings` [VERIFIED 2026-07-07].
 - anthropic SDK defaults (D2) checked on 2026-07-07: version 0.116.0, client default `max_retries=2`, default read timeout 600 s [VERIFIED 2026-07-07].
 - All `[API-DOC]` claims come from the official Claude API docs pack, cache date 2026-06-24 — re-check them there if models/pricing/params may have moved.
@@ -168,7 +168,7 @@ Small choices (variable names, private helpers, test structure) never need an AD
 Re-verification one-liners:
 
 ```bash
-ls /home/user/fableopus1/src 2>&1                                   # still "No such file"? contract is still pre-implementation
+ls src 2>&1                                   # still "No such file"? contract is still pre-implementation
 python3 --version && uv --version                                    # expect 3.11.15 / 0.8.17 (container drift check)
 uv run python -c "import anthropic; print(anthropic.__version__)"    # inside the project once it exists; charter baseline 0.116.0
 uv run python -c "import anthropic; print(anthropic.Anthropic(api_key='x').max_retries)"  # expect 2 (D2 baseline)

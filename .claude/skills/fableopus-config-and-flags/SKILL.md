@@ -114,7 +114,7 @@ the idea lifecycle in `fableopus-evidence-and-methodology`.
 |---|---|---|---|---|---|
 | `anthropic_api_key` | `ANTHROPIC_API_KEY` (alias — no prefix) | `SecretStr` | `""` (empty) | prod-intent | Never logged (C5); client wrapper must fail fast with a clear message when empty [charter intent, unenforced until code exists] |
 | `model` | `FABLEOPUS_MODEL` | `str`, exact model ID | `claude-opus-4-8` [API-DOC 2026-06-24: default model for new code; exact IDs, no date suffixes] | prod-intent | Changing the default is `CC-BEHAVIOR` (model IDs alter LLM behavior — see `fableopus-change-control`) |
-| `max_tokens` | `FABLEOPUS_MAX_TOKENS` | `int` > 0 | `4096` | prod-intent | [API-DOC] streaming required in practice above ~16000 (SDK timeout guard) — client wrapper must reject `max_tokens > 16000` with `streaming=False` [charter intent] |
+| `max_tokens` | `FABLEOPUS_MAX_TOKENS` | `int` > 0 | `4096` — deliberately conservative cost cap pending Phase-2 baselines (`fableopus-reliability-campaign`); lower than the [GENERAL] guidance defaults in `claude-agents-reference` §4 on purpose | prod-intent | [API-DOC] streaming required in practice above ~16000 (SDK timeout guard) — the wrapper **auto-switches to streaming** above that threshold, even with `streaming=False`; behavior single-homed in `fableopus-architecture-contract` INV-6 [charter intent, unbuilt] |
 | `effort` | `FABLEOPUS_EFFORT` | `Literal["low","medium","high","xhigh","max"]` | `high` [API-DOC: API default; `xhigh` recommended for coding/agentic] | prod-intent | Literal type rejects unknown values at startup [VERIFIED 2026-07-07] |
 | `streaming` | `FABLEOPUS_STREAMING` | `bool` | `True` | prod-intent | See `max_tokens` guard; API semantics homed in `claude-agents-reference` |
 | `run_artifacts_dir` | `FABLEOPUS_RUN_ARTIFACTS_DIR` | `Path` | `runs` (repo-relative) | prod-intent | Directory layout and what gets written there is homed in `fableopus-run-and-operate` |
@@ -124,7 +124,9 @@ the idea lifecycle in `fableopus-evidence-and-methodology`.
 Catalog rules:
 
 - One row per field, same order as the class where practical.
-- An **experimental** row without a decide-by date is a defect — fix it on sight.
+- An **experimental** row without a decide-by date is a defect — flag it, then add the
+  missing date via the `fableopus-change-control` §4 amendment process (full path: a
+  decide-by date changes meaning, so it is never a drive-by skill edit — non-negotiable N4).
 - Removing a row = removing a field = at least `CC-CODE`, and `CC-BEHAVIOR` if any runtime
   path read it (see `fableopus-change-control` for class definitions).
 - Open charter question (mirrored from `fableopus-architecture-contract`, not resolved here):
@@ -217,9 +219,10 @@ Interpretation table:
   correctly excluded [VERIFIED 2026-07-07].
 - Model ID `claude-opus-4-8`, effort values/default, and the ~16000-token streaming guard are
   [API-DOC, cache date 2026-06-24] — homed in `claude-agents-reference`; re-check there first.
-- Guards marked "charter intent" (empty-key fail-fast, max_tokens/streaming rejection, cost
-  ceiling enforcement) are UNIMPLEMENTED design intent as of 2026-07-07 — do not cite them as
-  working behavior until tests exist per `fableopus-validation-and-qa`.
+- Guards marked "charter intent" (empty-key fail-fast, the INV-6 streaming auto-switch —
+  behavior homed in `fableopus-architecture-contract` — and cost ceiling enforcement) are
+  UNIMPLEMENTED design intent as of 2026-07-07 — do not cite them as working behavior until
+  tests exist per `fableopus-validation-and-qa`.
 
 One-line re-verification commands (run from repo root):
 

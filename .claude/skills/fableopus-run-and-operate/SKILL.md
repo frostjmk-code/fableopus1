@@ -4,10 +4,12 @@ description: >
   Load when running or operating the fableopus app: invoking the CLI (uv run fableopus /
   uv run python -m fableopus), deciding where a run's output must land, creating or reading
   runs/<timestamp>-<slug>/ artifacts (transcript.jsonl, config.json, summary.json), wiring
-  logging (stderr vs files), or computing a run's dollar cost from API usage fields. Do NOT
-  load for environment setup or dependency installs (fableopus-build-and-env), for
-  measurement/diagnosis scripts and transcript analysis tooling (fableopus-diagnostics-and-tooling),
-  or for Claude API parameter details (claude-agents-reference).
+  logging (stderr vs files), or checking where a run's cost number is recorded (the
+  summary.json estimated_cost_usd schema). Do NOT load for computing the dollar cost of an
+  existing run or transcript — "how much did this run cost?" belongs to
+  fableopus-diagnostics-and-tooling — nor for environment setup or dependency installs
+  (fableopus-build-and-env), measurement/diagnosis scripts and transcript analysis tooling
+  (fableopus-diagnostics-and-tooling), or Claude API parameter details (claude-agents-reference).
 ---
 
 # fableopus — run and operate
@@ -85,34 +87,55 @@ runs/20260707T094233Z-smoke-test/     # example, created and verified 2026-07-07
 - Slug: lowercase `[a-z0-9-]`, max 40 chars, describes intent (`smoke-test`,
   `eval-baseline`). Charter rule.
 - Latest run: `ls -1d runs/*/ | sort | tail -1` [VERIFIED 2026-07-07].
-- `runs/` is untracked scratch output (gitignored). Promoting a run into the
-  golden/certified set is `fableopus-validation-and-qa` territory. Charter rule.
+- `runs/` is untracked scratch output — charter intent: add a `runs/` line to
+  `.gitignore` at bootstrap (the uv-generated `.gitignore` does not cover it; bootstrap
+  home: `fableopus-build-and-env`). Promoting a run into the golden/certified set is
+  `fableopus-validation-and-qa` territory. Charter rule.
 
 ### Required contents
 
 | File | Contents | Written when |
 |---|---|---|
-| `transcript.jsonl` | One JSON object **per API message** with full usage fields (schema below) | Appended after every API response |
+| `transcript.jsonl` | One JSON object **per API round-trip** — request params (minus secrets), full raw response content, usage fields, timing (schema below) | Appended after every API response |
 | `config.json` | Snapshot of the fully resolved config for this run, **secrets redacted** (config system: `fableopus-config-and-flags`) | Once, at run start |
 | `events.jsonl` | Structured app events (machine log stream, see §3) | Throughout the run |
 | `summary.json` | Cost / latency / token totals (schema below) | Once, at run end — **also on failure** (partial totals + `"exit_status": "error"`) |
 
-### `transcript.jsonl` line schema (charter; field names match the API [API-DOC])
+### `transcript.jsonl` line schema (charter; **single home** for the format — usage/response field names match the API [API-DOC])
+
+This section is the single home for the transcript line format. `fableopus-architecture-contract`
+D5 pins WHAT every line must capture (request params minus secrets, full raw response content,
+all four usage fields, `stop_reason`, `_request_id`, wall-clock timing); this schema pins the
+field names and shapes. Amend both files in the same change set (`fableopus-change-control`).
 
 ```json
-{"ts": "2026-07-07T09:42:09Z", "role": "assistant", "model": "claude-opus-4-8",
- "stop_reason": "end_turn",
+{"ts": "2026-07-07T09:42:09Z", "duration_s": 3.4, "role": "assistant",
+ "model": "claude-opus-4-8", "stop_reason": "end_turn",
+ "request": {"max_tokens": 4096, "output_config": {"effort": "high"},
+             "messages": [{"role": "user", "content": "..."}]},
+ "content": [{"type": "text", "text": "..."}],
  "usage": {"input_tokens": 900, "output_tokens": 1100,
            "cache_creation_input_tokens": 0, "cache_read_input_tokens": 4100},
  "request_id": "req_011AAAB"}
 ```
 
 Rules:
+- **One line per API round-trip** (request sent + response received) — user/tool turns do
+  not get their own lines; they travel inside the round-trip's `request.messages`.
+- `request` is the request as sent, **secrets stripped** (no key/auth material). `model`
+  is hoisted to the top level for cheap grouping and not repeated inside `request`.
+- `content` is the full raw `response.content` array, verbatim — never a text projection
+  (mitigation for the pre-run schema bet: `fableopus-architecture-contract` known-weak #2).
+- `duration_s` is wall-clock seconds from request sent to final response received.
 - Copy `usage` verbatim from `response.usage`; every response also carries
   `response._request_id` — always record it, it is what Anthropic support needs [API-DOC].
-- One line per API round-trip. Append-only. Never rewrite past lines.
-- Total prompt tokens for a message = `input_tokens + cache_creation_input_tokens +
+- Append-only. Never rewrite past lines.
+- Total prompt tokens for a round-trip = `input_tokens + cache_creation_input_tokens +
   cache_read_input_tokens` [API-DOC].
+- The measurement scripts in `fableopus-diagnostics-and-tooling` read only the subset
+  `{ts, role, model, stop_reason, usage, request_id}` and ignore the other fields
+  [VERIFIED 2026-07-08: both scripts run unchanged, same totals, against a fixture
+  carrying the full schema above].
 
 ### `summary.json` schema (charter; example verified parseable 2026-07-07)
 
@@ -207,25 +230,16 @@ jq -s '{requests: length,
    runs/<id>/transcript.jsonl
 ```
 
-Step 2 — apply the formula. Reference implementation (executed 2026-07-07; the sample
-below produced `estimated_cost_usd: 0.074425`):
+Step 2 — apply the formula with the shipped script. The reference implementation is
+`cost_report.py` in `fableopus-diagnostics-and-tooling` (its single home) — do not write
+ad-hoc cost code or restate prices here:
 
-```python
-import json, sys
-# Prices for claude-opus-4-8: P_in=5.00, P_out=25.00 per 1M tokens
-# [API-DOC 2026-06-24] — check claude-agents-reference for the current table.
-IN, OUT = 5.00, 25.00
-CACHE_WRITE, CACHE_READ = IN * 1.25, IN * 0.10
-tot = {"input_tokens": 0, "output_tokens": 0,
-       "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
-with open(sys.argv[1]) as f:
-    for line in f:
-        u = json.loads(line).get("usage") or {}
-        for k in tot:
-            tot[k] += u.get(k, 0)
-cost = (tot["input_tokens"] * IN + tot["cache_creation_input_tokens"] * CACHE_WRITE
-        + tot["cache_read_input_tokens"] * CACHE_READ + tot["output_tokens"] * OUT) / 1e6
-print(round(cost, 6))
+```bash
+python3 .claude/skills/fableopus-diagnostics-and-tooling/scripts/cost_report.py runs/<id>/transcript.jsonl
+# per-model cost table + total; the script carries a dated price copy and prints a
+# drift warning (protocol: fableopus-diagnostics-and-tooling §6). Executed 2026-07-08
+# against a 2-line §2-schema transcript -> claude-opus-4-8 cost 0.074425, exit 0
+# [VERIFIED 2026-07-08].
 ```
 
 Operational rules (charter):
@@ -248,7 +262,7 @@ Operational rules (charter):
 |---|---|---|---|
 | Final result payload | stdout | Pipes, calling scripts | Command-defined (pipe-safe) |
 | Human-readable progress/logs | stderr | Person watching | `asctime level name: message` |
-| Every API message + usage | `runs/<id>/transcript.jsonl` | Cost/eval/debug tooling | JSONL, §2 schema |
+| Every API round-trip (request params, response content, usage) | `runs/<id>/transcript.jsonl` | Cost/eval/debug tooling | JSONL, §2 schema |
 | Resolved config (secrets redacted) | `runs/<id>/config.json` | Reproduction, diffing runs | JSON |
 | App-internal events | `runs/<id>/events.jsonl` | Tooling, later analysis | JSONL, one object/line |
 | Cost/latency/token totals | `runs/<id>/summary.json` | Dashboards, quick triage | JSON, §2 schema |
@@ -287,10 +301,10 @@ history). Verified mechanics, and how to re-verify each in one line:
 | Console-script + `python -m` both reach `main()` | Ran both forms in a scratch `uv init --package` project with a `[project.scripts]` entry and `__main__.py` | `uv run fableopus --help && uv run python -m fableopus --help` (once the package exists) |
 | Timestamp format is path-safe and sort-stable | `date -u +%Y%m%dT%H%M%SZ` → `20260707T094233Z`; `ls -1d runs/*/ \| sort \| tail -1` picked the newest | `date -u +%Y%m%dT%H%M%SZ` |
 | Logging split (clean stdout / human stderr / JSON file) | Executed the §3 snippet; confirmed each stream's content and `jq`-parsed `events.jsonl` | rerun the §3 snippet and `jq . runs/<id>/events.jsonl` |
-| jq roll-up + cost formula | Executed §4 steps against a 2-line sample transcript → `0.074425` | rerun §4 step 1 on any transcript |
+| jq roll-up + cost via `cost_report.py` | §4 step 1 (jq) executed 2026-07-07; step 2 re-executed 2026-07-08 with `cost_report.py` and `transcript_stats.py` against a 2-line full-schema (§2) transcript → `0.074425`, exit 0, extra fields (`request`/`content`/`duration_s`) ignored | rerun §4 steps on any transcript |
 | jq available | `jq --version` → `jq-1.7` | `jq --version` |
 | uv available / `uv run` behavior | `uv --version` → 0.8.17; see `fableopus-build-and-env` | `uv --version` |
-| Prices & usage-field semantics | [API-DOC] pack, cache date 2026-06-24 — single home `claude-agents-reference` | re-check the official pricing docs; update `claude-agents-reference` first, then nothing here (no prices are load-bearing here except the dated worked example) |
+| Prices & usage-field semantics | [API-DOC] pack, cache date 2026-06-24 — single home `claude-agents-reference` | re-check the official pricing docs; update `claude-agents-reference` first, then the script price copy per `fableopus-diagnostics-and-tooling` §6 — nothing in this file hardcodes prices |
 
 Unverifiable at charter time (labeled, do not treat as tested): the `fableopus` package,
 its `[project.scripts]` entry, the command catalog, and the exit-code discipline — all

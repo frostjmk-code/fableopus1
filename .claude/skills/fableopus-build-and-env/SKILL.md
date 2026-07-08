@@ -16,7 +16,7 @@ Single home for: uv bootstrap procedure, toolchain versions, dependency policy, 
 handling, and environment traps. Other skills cross-reference this one instead of repeating
 commands.
 
-**Status note [VERIFIED 2026-07-07]:** the repository at `/home/user/fableopus1` is a
+**Status note [VERIFIED 2026-07-07]:** this repository is a
 greenfield project with zero commits — it does NOT yet contain `pyproject.toml`, `src/`, or
 `.venv`. Everything below is the *prescribed* procedure for this repo. The full sequence was
 executed end-to-end in this container class (Claude Code remote container, Linux 6.18.5) on
@@ -53,7 +53,7 @@ Versions are volatile. Re-resolve dates matter; see "Provenance and maintenance"
 
 ## 2. Bootstrap sequence (the prescribed procedure)
 
-Run from the repo root `/home/user/fableopus1`. Total wall time under a minute
+Run from the repo root. Total wall time under a minute
 [VERIFIED 2026-07-07].
 
 ### Step 1 — initialize the package
@@ -62,7 +62,7 @@ Run from the repo root `/home/user/fableopus1`. Total wall time under a minute
 uv init --package --name fableopus .
 ```
 
-Expected output: `Initialized project 'fableopus' at /home/user/fableopus1`.
+Expected output: `Initialized project 'fableopus' at <repo-root>`.
 
 Creates [VERIFIED 2026-07-07, scratch run]:
 
@@ -185,6 +185,14 @@ developer's local file without editing it.
 
 ```bash
 printf '\n# Secrets\n.env\n.env.*\n' >> .gitignore
+```
+
+- [ ] `runs/` (run-artifact scratch output, `fableopus-run-and-operate` §2) is also missing
+      from the uv-generated `.gitignore` — append it in the same edit
+      [VERIFIED 2026-07-08: append + grep check executed in a scratch dir]:
+
+```bash
+printf '\n# Run artifacts (fableopus-run-and-operate)\nruns/\n' >> .gitignore
 ```
 
 - [ ] Never write a key into `pyproject.toml`, source files, tests, fixtures, or skill files.

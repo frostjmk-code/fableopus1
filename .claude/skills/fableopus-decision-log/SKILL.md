@@ -17,8 +17,8 @@ description: >-
 Charter document (2026-07-07). This protocol was NOT derived from past incidents — the repo has
 exactly one recorded event (DL-001, §6: the discovery that the repo is empty). Every rule below is
 an initial charter decision. The `docs/decisions/` directory **does not exist yet**
-[VERIFIED 2026-07-07 — repo working tree contains only `.claude/` and `.git/`]; §6 tells you how
-to seed it.
+[VERIFIED 2026-07-07 — no `docs/` in the working tree; only `.claude/`, `.git/`, and transient
+tool caches (`.ruff_cache/`) exist]; §6 tells you how to seed it.
 
 **Why this exists:** an agent session has no memory of previous sessions. Without written
 archaeology, every future session risks re-running the same failed investigation, re-trying the
@@ -31,7 +31,7 @@ built on top of it (§7).
 Before starting any investigation, check whether it was already fought:
 
 ```bash
-cd /home/user/fableopus1
+cd "$(git rev-parse --show-toplevel)"
 grep -ril "<distinctive error string or symptom keyword>" docs/decisions/ 2>/dev/null
 ```
 
@@ -79,7 +79,7 @@ Compute the next free ID (returns `DL-001` when the directory is empty or missin
 against an empty directory → `DL-001`]:
 
 ```bash
-cd /home/user/fableopus1
+cd "$(git rev-parse --show-toplevel)"
 printf 'DL-%03d\n' $(( $(ls docs/decisions/DL-*.md 2>/dev/null | sed -E 's/.*DL-([0-9]+).*/\1/' | sort -n | tail -1 | sed 's/^0*//') + 1 ))
 ```
 
@@ -133,7 +133,7 @@ Every entry is one Markdown file: YAML frontmatter (machine-greppable) + fixed b
    [VERIFIED 2026-07-07, in a scratch directory]:
 
 ```bash
-cd /home/user/fableopus1
+cd "$(git rev-parse --show-toplevel)"
 ID=DL-002   # from the §2 command
 SLUG=your-slug-here
 mkdir -p docs/decisions
@@ -204,7 +204,7 @@ tags: [greenfield, charter]
 ---
 
 ## Symptom
-The repository frostjmk-code/fableopus1 (local checkout /home/user/fableopus1), expected to
+The repository frostjmk-code/fableopus1, expected to
 contain a project, contains no commits, no files, no CI, and no issues.
 
 ## Investigation
@@ -240,7 +240,7 @@ Seeding commands (repeat of §4 mechanics with this content; `mkdir -p` verified
 [VERIFIED 2026-07-07]):
 
 ```bash
-cd /home/user/fableopus1
+cd "$(git rev-parse --show-toplevel)"
 mkdir -p docs/decisions
 # then paste the block above into docs/decisions/DL-001-empty-repo-discovery.md
 ```
@@ -268,7 +268,7 @@ change set.
 ## 8. Maintenance commands
 
 All verified against a mock `docs/decisions/` containing four entries [VERIFIED 2026-07-07].
-Run from `/home/user/fableopus1`.
+Run from the repo root.
 
 One-line index (id | status | title):
 
@@ -320,8 +320,8 @@ one-sequence-for-ADRs rule are charter choices [GENERAL], open to amendment via
 Re-verification one-liners:
 
 ```bash
-ls /home/user/fableopus1/docs/decisions/ 2>/dev/null || echo "directory still missing - seed DL-001 per section 6"
-test -f /home/user/fableopus1/docs/decisions/DL-001-empty-repo-discovery.md && echo "DL-001 seeded" || echo "DL-001 not yet seeded"
-cd /home/user/fableopus1 && printf 'next: DL-%03d\n' $(( $(ls docs/decisions/DL-*.md 2>/dev/null | sed -E 's/.*DL-([0-9]+).*/\1/' | sort -n | tail -1 | sed 's/^0*//') + 1 ))
+ls docs/decisions/ 2>/dev/null || echo "directory still missing - seed DL-001 per section 6"
+test -f docs/decisions/DL-001-empty-repo-discovery.md && echo "DL-001 seeded" || echo "DL-001 not yet seeded"
+cd "$(git rev-parse --show-toplevel)" && printf 'next: DL-%03d\n' $(( $(ls docs/decisions/DL-*.md 2>/dev/null | sed -E 's/.*DL-([0-9]+).*/\1/' | sort -n | tail -1 | sed 's/^0*//') + 1 ))
 git log --all --oneline | head -3   # re-check repo history claims (run manually; discovery-session evidence for DL-001)
 ```

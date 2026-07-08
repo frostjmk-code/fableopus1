@@ -6,9 +6,11 @@ description: >
   max_tokens rules, stop_reason handling, the tool-use loop, prompt caching, typed
   error handling, token counting, Batches, and usage/cost math. Load whenever you
   write or review code that calls the Anthropic API (anthropic SDK, messages.create,
-  claude-* model strings), debug a 400/429/refusal/cache-miss, or estimate cost.
-  Do NOT load for environment setup (see fableopus-build-and-env), running the app
-  (fableopus-run-and-operate), or failure triage flowcharts (fableopus-debugging-playbook).
+  claude-* model strings), debug a 400/429/refusal/cache-miss, or need cost/pricing
+  semantics and per-token math. Do NOT load for environment setup (see
+  fableopus-build-and-env), running the app (fableopus-run-and-operate), failure triage
+  flowcharts (fableopus-debugging-playbook), or computing the dollar cost of an existing
+  run/transcript (fableopus-diagnostics-and-tooling).
 ---
 
 # Claude API & Agents Reference (fableopus1)
@@ -333,8 +335,9 @@ Cost-tracking conventions in operation: see `fableopus-run-and-operate`; measure
   `messages.stream`, `messages.batches.*`, `beta.messages.tool_runner`, `beta_tool`, all typed
   exception classes, exception hierarchy) checked by import against `anthropic` 0.116.0 in this
   container; §11 arithmetic recomputed in Python. No live API calls were made (no key in repo).
-- This file records API facts only; project rules referencing it are amended via
-  `fableopus-change-control`.
+- Amending this file follows `fableopus-change-control` §4 like any skill under
+  `.claude/skills/**`: dated price/version refreshes qualify for the fast path; anything
+  else (new facts, scope or trigger changes) is the full `CC-CHARTER` path.
 
 One-line re-verification commands (run inside the project after `fableopus-build-and-env` bootstrap):
 

@@ -86,10 +86,14 @@ WARNING: prices hardcoded from the [API-DOC] pack dated 2026-06-24. ...
 model                   reqs     input   cache_w   cache_r    output    cost_usd
 --------------------------------------------------------------------------------
 claude-haiku-4-5           1     50000         0         0      2000    0.060000
+claude-mystery-9           1        10         0         0        10    UNPRICED
 claude-opus-4-8            2      2100      4100      4100      1450    0.074425
 --------------------------------------------------------------------------------
 TOTAL (priced only)                                                     0.134425
 ```
+
+(`claude-mystery-9` is the fixture's deliberately unknown model: it renders as
+`UNPRICED`, is excluded from TOTAL, and drives the exit-1 lower-bound warning.)
 
 Cost formula (per model): `(input*P_in + cache_w*P_in*mult + cache_r*P_in*0.10 +
 output*P_out) / 1e6` — same formula as `fableopus-run-and-operate` §4 [API-DOC].
@@ -105,7 +109,9 @@ used, so Sonnet costs are an upper bound during the intro window.
 python3 .claude/skills/fableopus-diagnostics-and-tooling/scripts/transcript_stats.py runs/<id>/transcript.jsonl
 ```
 
-Consumes the `transcript.jsonl` line schema from `fableopus-run-and-operate` §2.
+Consumes the measurement subset (`ts`, `role`, `model`, `stop_reason`, `usage`,
+`request_id`) of the `transcript.jsonl` line schema in `fableopus-run-and-operate` §2;
+the schema's other fields (`request`, `content`, `duration_s`) are ignored.
 Prints [VERIFIED 2026-07-07 against a 2-line fixture]:
 
 | Section | Contents |
@@ -226,7 +232,9 @@ drift alarm.
 All scripts were written and **executed in this container on 2026-07-07** against
 fixtures in the session scratchpad (`diag-fixtures/`: a 5-line usage JSONL with an
 unknown model + a garbage line, a 2-object JSON array, a 2-line `transcript.jsonl`
-matching the `fableopus-run-and-operate` §2 schema, a dirtied transcript, an empty
+carrying the `fableopus-run-and-operate` §2 measurement subset (re-run 2026-07-08
+against a fixture carrying the full §2 schema including `request`/`content`/`duration_s`:
+identical totals, exit 0), a dirtied transcript, an empty
 file). Interpreters: system Python 3.11.15, uv 0.8.17; `ruff check scripts/` passed
 (system ruff 0.15.8) [VERIFIED 2026-07-07].
 

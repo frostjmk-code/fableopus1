@@ -2,7 +2,7 @@
 name: fableopus-debugging-playbook
 description: >-
   Symptom-to-triage playbook for Claude-API / LLM-agent failures in this repo. Load when you see:
-  HTTP 400/401/403/404/413/429/529 from the API; errors mentioning budget_tokens, temperature/top_p/top_k,
+  HTTP 400/401/403/404/429/529 from the API; errors mentioning budget_tokens, temperature/top_p/top_k,
   or assistant prefill; usage.cache_read_input_tokens == 0 on repeated requests; a tool loop that never
   terminates; truncated output or stop_reason "max_tokens"; stop_reason "model_context_window_exceeded"
   or "refusal"; or a model-dependent test that passes sometimes and fails sometimes. Do NOT load for
@@ -22,6 +22,12 @@ the `fableopus-decision-log` protocol, then promote the lesson into this table v
 
 All API numbers (prices, context windows, cache minimums, model IDs) live in
 `claude-agents-reference` — this playbook names the *fields and commands to check*, not the numbers.
+
+**Gate note:** several fixes below change request params or client policy (retry counts,
+timeouts, `max_tokens`). Applying such a fix as a lasting change is `CC-BEHAVIOR` — gate it
+via `fableopus-change-control`; adopting retry tuning additionally carries the pre-adoption
+measurement obligations of `fableopus-reliability-campaign` §M (item 4). Triage freely;
+merge through the gates.
 
 ## Triage protocol — first 60 seconds
 
@@ -142,7 +148,7 @@ except anthropic.APIStatusError as e:
 
 | Result | Meaning | Fix | Source |
 |---|---|---|---|
-| 429, `x-ratelimit-remaining-*` near 0 | You exceeded your quota (headers show which one) | Honor `retry-after`; raise `max_retries` via `client.with_options(max_retries=5)`; queue/spread requests; Batches API for non-latency work | [API-DOC] |
+| 429, `x-ratelimit-remaining-*` near 0 | You exceeded your quota (headers show which one) | Honor `retry-after`; raise `max_retries` via `client.with_options(max_retries=5)` — a lasting retry-policy change is `CC-BEHAVIOR` + `fableopus-reliability-campaign` §M item 4 (gate note above); queue/spread requests; Batches API for non-latency work | [API-DOC] |
 | 529 `overloaded_error` | Anthropic capacity, not your quota | Backoff + retry; consider a less-loaded model; check status.anthropic.com | [API-DOC] |
 | 500 `api_error` | Anthropic-side fault | Retry with backoff; report `_request_id` if persistent | [API-DOC] |
 
@@ -209,7 +215,7 @@ network request happen?
 | Observation | Diagnosis | Fix | Source |
 |---|---|---|---|
 | `ValueError: Streaming is required for operations that may take longer than 10 minutes` — raised BEFORE any request | Client-side SDK guard on large non-streaming `max_tokens` (fires locally; reproduced with a fake API key) | Use `client.messages.stream(...)` + `stream.get_final_message()` | [VERIFIED 2026-07-07] |
-| HTTP 200, `stop_reason == "max_tokens"` | Server enforced your output cap mid-generation | Raise `max_tokens` (stream for large values); with adaptive thinking, thinking spend counts against the same cap — leave headroom | [API-DOC] |
+| HTTP 200, `stop_reason == "max_tokens"` | Server enforced your output cap mid-generation | Raise `max_tokens` (stream for large values; changing the configured default is `CC-BEHAVIOR` — gate note above); with adaptive thinking, thinking spend counts against the same cap — leave headroom | [API-DOC] |
 | Stream dies mid-response, no `message_stop` event | Connection drop (`anthropic.APIConnectionError`) — partial content is incomplete, not truncated by the model | Retry; treat partials as invalid | [API-DOC] |
 
 Practical rule: stream anything above ~16K output tokens. [API-DOC]
@@ -252,7 +258,7 @@ if response.stop_reason == "refusal":
 
 | Category observed | Meaning | Action | Source |
 |---|---|---|---|
-| `"cyber"` / `"bio"` | Safety classifier (false positives on benign adjacent work happen) | Retry on a fallback model — server-side `fallbacks` param where available; see `claude-agents-reference` | [API-DOC] |
+| `"cyber"` / `"bio"` | Safety classifier (false positives on benign adjacent work happen) | Retry on a fallback model (model-selection guidance: `claude-agents-reference`) | [API-DOC] |
 | `"reasoning_extraction"` | Prompt tries to elicit raw chain of thought | Read summarized `thinking` blocks instead | [API-DOC] |
 | `None` | Valid state — ordinary model decline | Do not retry the identical prompt; rephrase or surface to the user | [API-DOC] |
 

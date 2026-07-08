@@ -33,6 +33,7 @@ charter decision, not incident-derived**. There are no "lessons learned" yet —
 | Writing/updating an ADR, architecture invariants | `fableopus-architecture-contract` |
 | Recording a decision or investigation (format, location) | `fableopus-decision-log` |
 | Doc templates and house style | `fableopus-docs-and-writing` |
+| Writing any public-facing claim or result number (README result, benchmark, badge, talk) — the binding public-claims policy and reproduction bar | `fableopus-quality-frontier` |
 | Debugging a failure (not gating a change) | `fableopus-debugging-playbook` |
 
 ## 1. Change classes
@@ -68,9 +69,10 @@ Strictness ordering (loosest → strictest): `CC-DOCS` < `CC-CODE` < `CC-INFRA` 
 ## 2. Gate table
 
 Gates below name commands that are prescribed for this repo once the bootstrap from
-`fableopus-build-and-env` lands; the repo has no code yet [VERIFIED 2026-07-07: repo root
-contains only `.git`]. The commands themselves were executed successfully in this container
-class on 2026-07-07 (see Provenance).
+`fableopus-build-and-env` lands; the repo has no application code yet [VERIFIED 2026-07-07:
+at the discovery snapshot the root contained only `.git`; the `.claude/` skill tree was
+added during skill authoring that same day]. The commands themselves were executed
+successfully in this container class on 2026-07-07 (see Provenance).
 
 | Class | Required evidence | Required checks (run all, paste output) | Review |
 |---|---|---|---|
@@ -153,9 +155,11 @@ a skill in a PR description.
 
 What was verified for this file, and how:
 
-- Repo emptiness (only `.git` at root, zero commits) — directory listing in this container on
-  2026-07-07; empty-history facts cross-checked against the 2026-07-07 repo-discovery findings
-  (`git log --all`, `git ls-remote origin`) recorded in the authoring brief. [VERIFIED 2026-07-07]
+- Repo state at charter (zero commits, no refs; only `.git` at the discovery snapshot —
+  `.claude/` and tool caches appeared during skill authoring) — directory listing in this
+  container on 2026-07-07; empty-history facts cross-checked against the 2026-07-07
+  repo-discovery findings (`git log --all`, `git ls-remote origin`) recorded in the
+  authoring brief. [VERIFIED 2026-07-07]
 - Secrets scan grep — executed 2026-07-07 against a scratchpad fixture: matched a planted
   `sk-ant-...` string (exit 0), returned exit 1 on the cleaned tree. [VERIFIED 2026-07-07]
 - `uv run ruff check .` ("All checks passed!") and `uv run pytest -q` ("1 passed") — executed
